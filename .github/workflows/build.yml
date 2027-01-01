@@ -1749,6 +1749,14 @@ jobs:
           CONFIG_TMPFS_POSIX_ACL=y
           EOF
 
+          # [NX799J] 对齐移植包 stock boot.img 内 IKCONFIG 还原出的配置。
+          # 相比纯 ACK android15-6.6 GKI，仅这三项不同，全部显式写为 not set，
+          # 以便被 Bazel defconfig fragment 校验并覆盖默认值。
+          for CFG in CONFIG_JOYSTICK_XPAD_FF CONFIG_JOYSTICK_XPAD_LEDS CONFIG_MODULE_SIG_PROTECT; do
+            sed -i "/^${CFG}=/d; /^# ${CFG} is not set$/d" "$DEFCONFIG"
+            echo "# ${CFG} is not set" >> "$DEFCONFIG"
+          done
+
           # 6.18 的 modpost 只要带 -u（TRIM_UNUSED_KSYMS 白名单）就把所有导出符号
           # 默认记成"受保护"（KSYM_FLAG_PROTECTED 写进 __kflagstab）；内核在
           # #ifdef CONFIG_MODULE_SIG 下拒绝未签名模块引用这些符号，返回 -EACCES。
@@ -1859,6 +1867,20 @@ jobs:
             perl -i -0777 -pe 's/(.*)echo "\$\{KERNELVERSION\}\$\{file_localversion\}\$\{config_localversion\}\$\{LOCALVERSION\}\$\{scm_version\}"/$1echo "\$\{KERNELVERSION\}'"${CLEAN_VERSION}"'"/s' ./common/scripts/setlocalversion 2>/dev/null || true
             sed -i "\$s|echo \"\$res\"|echo \"${CLEAN_VERSION}\"|" ./common/scripts/setlocalversion 2>/dev/null || true
             sed -i '/^CONFIG_LOCALVERSION=/ s/="\([^"]*\)"/="'"$CLEAN_VERSION"'"/' ./common/arch/arm64/configs/gki_defconfig
+
+            # [NX799J] 版本串伪装：允许源码是 6.6.143 而对外 release 串为 6.12.23-...。
+            # setlocalversion 已被写入 CLEAN_VERSION 后缀，这里把其前缀 KERNELVERSION
+            # 改为输入 version 的 x.y.z 部分；不改 VERSION/PATCHLEVEL/SUBLEVEL，
+            # 因此 LINUX_VERSION_CODE / version.h 仍是源码真实 6.6.143。
+            VERSION_BASE=$(printf '%s\n' "$VERSION_INPUT" | sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+            if [ -n "$VERSION_BASE" ] && [ -f ./common/Makefile ]; then
+              sed -i -E "s|^KERNELVERSION[[:space:]]*=.*$|KERNELVERSION = ${VERSION_BASE}|" ./common/Makefile
+              if ! grep -q "^KERNELVERSION = ${VERSION_BASE}$" ./common/Makefile; then
+                echo "::error::[NX799J] 无法改写 common/Makefile 的 KERNELVERSION"
+                exit 1
+              fi
+              echo "[NX799J] 已改写 common/Makefile: KERNELVERSION = ${VERSION_BASE}"
+            fi
           elif [ ! -f "build/build.sh" ]; then
             cd ./common
             BID="ab$((RANDOM % 90000000 + 10000000))"
@@ -2013,6 +2035,29 @@ jobs:
             } >> "$LOG_FILE"
             exit "$BUILD_STATUS"
 
+      - name: 验证内核版本字符串 (NX799J)
+        if: inputs.version != ''
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -euo pipefail
+          IMG=""
+          if [ -f ./bazel-bin/common/kernel_aarch64/Image ]; then
+            IMG=./bazel-bin/common/kernel_aarch64/Image
+          elif [ -f "./out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist/Image" ]; then
+            IMG="./out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist/Image"
+          fi
+          if [ -z "$IMG" ]; then
+            echo "::error::[NX799J] 未找到编译出的 Image，无法验证版本字符串"
+            exit 1
+          fi
+          BANNER=$(strings "$IMG" | grep -m1 'Linux version' || true)
+          echo "Image Linux banner: $BANNER"
+          EXPECTED="Linux version ${{ inputs.version }} "
+          case "$BANNER" in
+            "$EXPECTED"*) echo "[NX799J] 版本字符串验证通过: ${{ inputs.version }}" ;;
+            *) echo "::error::[NX799J] 内核版本字符串不符，期望前缀: $EXPECTED" ; exit 1 ;;
+          esac
+
       - name: 整理编译失败日志
         if: ${{ always() && steps.compile_kernel.outcome == 'failure' }}
         env:
@@ -2074,6 +2119,15 @@ jobs:
           ZIP_NAME="${AK3_NAME}-AnyKernel3.zip"
           mv ../Image ./Image
           zip -r "../$ZIP_NAME" ./*
+
+      - name: 定制 AnyKernel3 信息 (NX799J)
+        if: inputs.artifact_upload_mode != '上传全部'
+        run: |
+          set -euo pipefail
+          if [ -f "$ANYKERNEL3/anykernel.sh" ]; then
+            sed -i 's|^kernel.string=.*|kernel.string=NX799J ColorOS GKI 6.6.143 (FinaSU + NoMount)|' "$ANYKERNEL3/anykernel.sh"
+            grep -q '^kernel.string=NX799J' "$ANYKERNEL3/anykernel.sh"
+          fi
 
       - name: 整理 AnyKernel3 刷入包 (仅上传模式)
         if: inputs.artifact_upload_mode != '上传全部'

@@ -1,3 +1,12 @@
+> **本 fork 新增（soren-lkm/GKI_FinaSU）：红魔 11 Air (NX799J) ColorOS 17 移植包专用 GKI 6.6.143 构建**
+>
+> - 只读分析报告与完整构建说明：[NX799J/README.md](NX799J/README.md)
+> - 配置差异：[NX799J/kernel_config.txt](NX799J/kernel_config.txt)（从移植包 boot.img IKCONFIG 还原）
+> - 手动单配置工作流：[`.github/workflows/nx799j-a15-6-6.yml`](.github/workflows/nx799j-a15-6-6.yml)
+> - 集成：FinaSU + NoMount（无 SUSFS、无 KPM），版本串 `6.12.23-android16-5-gb2a876903b49-ab14541642-4k`
+>
+
+---
 <div align="center">
 
 # GKI KernelSU SUSFS

@@ -1,0 +1,62 @@
+name: NX799J GKI android15-6.6.143 (FinaSU + NoMount)
+
+permissions:
+  contents: write
+  actions: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  get-ksu-manager:
+    uses: ./.github/workflows/get-manager.yml
+    secrets: inherit
+    with:
+      kernelsu_variant: FinaSU
+      build_channel: "正式 (Release)"
+      ksu_mode: "禁用SUSFS"
+      use_nomount: true
+      use_zram: false
+      use_bbg: false
+      use_net_enhance: false
+      use_rekernel: false
+      cve_2026_43499_patch: false
+      skip_incompatible: true
+      droidspaces: "off"
+      droidspaces_ntsync: false
+      artifact_upload_mode: "仅上传 AnyKernel3.zip"
+      version: "6.12.23-android16-5-gb2a876903b49-ab14541642-4k"
+      build_time: ""
+
+  build-nx799j:
+    needs: get-ksu-manager
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      android_version: "android15"
+      kernel_version: "6.6"
+      sub_level: "143"
+      display_sub: ""
+      os_patch_level: "2026-10"
+      ksu_variant: FinaSU
+      build_channel: "正式 (Release)"
+      ksu_commit: ${{ needs.get-ksu-manager.outputs.ksuCommit }}
+      ksu_cert_size: ${{ needs.get-ksu-manager.outputs.managerCertSize }}
+      ksu_cert_hash: ${{ needs.get-ksu-manager.outputs.managerCertHash }}
+      version: "6.12.23-android16-5-gb2a876903b49-ab14541642-4k"
+      build_time: ""
+      use_zram: false
+      use_bbg: false
+      use_net_enhance: false
+      use_path_hide: false
+      use_rekernel: false
+      use_nomount: true
+      cve_2026_43499_patch: false
+      enable_susfs: false
+      ksu_mode: "禁用SUSFS"
+      supp_op: true
+      droidspaces: "off"
+      droidspaces_ntsync: false
+      artifact_upload_mode: "仅上传 AnyKernel3.zip"
+      skip_incompatible: true
